@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PRD — Masjid Digital Offline Smart Prayer Display</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --card-soft: #162236;
+      --border: rgba(148, 163, 184, 0.25);
+      --text: #f1f5f9;
+      --muted: #cbd5e1;
+      --gold: #facc15;
+      --emerald: #10b981;
+      --blue: #38bdf8;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.6;
+      padding: 20px;
+    }
+    .wrap { max-width: 980px; margin: 0 auto; }
+    .hero {
+      background: linear-gradient(135deg, #064e3b, #0f172a 60%, #1e3a8a);
+      border: 1px solid rgba(250, 204, 21, 0.35);
+      border-radius: 16px;
+      padding: 22px 24px;
+      margin-bottom: 18px;
+    }
+    .badge {
+      display: inline-block;
+      background: rgba(250, 204, 21, 0.16);
+      color: var(--gold);
+      border: 1px solid rgba(250, 204, 21, 0.45);
+      border-radius: 999px;
+      padding: 3px 12px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      margin-bottom: 8px;
+    }
+    h1 { font-size: 24px; font-weight: 800; color: #ffffff; margin-bottom: 6px; }
+    .subtitle { color: var(--muted); font-size: 14px; }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+    .meta-item {
+      background: rgba(15, 23, 42, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12.5px;
+    }
+    .meta-item strong { display: block; color: var(--gold); font-size: 11px; text-transform: uppercase; }
+    section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+    h2 {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--gold);
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border);
+    }
+    h3 { font-size: 14.5px; font-weight: 700; color: var(--blue); margin: 10px 0 6px; }
+    p { font-size: 13.5px; color: var(--muted); margin-bottom: 8px; }
+    ul { padding-left: 18px; margin-bottom: 8px; }
+    li { font-size: 13.5px; color: var(--muted); margin-bottom: 5px; }
+    li strong { color: #ffffff; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 8px;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th {
+      background: var(--card-soft);
+      color: var(--gold);
+      font-weight: 700;
+    }
+    td { color: var(--muted); }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 11.5px;
+      font-weight: 700;
+      background: rgba(16, 185, 129, 0.18);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.35);
+    }
+    .footer {
+      text-align: center;
+      color: #94a3b8;
+      font-size: 12.5px;
+      padding: 12px 0 6px;
+    }
+    .footer strong { color: var(--gold); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <div class="badge">PRD v1.4+ • OFFLINE-FIRST ARCHITECTURE</div>
+      <h1>Masjid Digital — Offline Smart Prayer Display</h1>
+      <p class="subtitle">Product Requirements Document &amp; Panduan Sistem Aplikasi Jam Sholat TV Box + Panel Admin HP &amp; TV</p>
+      <div class="meta-grid">
+        <div class="meta-item"><strong>Arsitektur</strong>100% Offline (SQLite + Local HTTP + Bluetooth RFCOMM)</div>
+        <div class="meta-item"><strong>Platform</strong>Android TV Receiver APK &amp; Android Mobile Admin APK</div>
+        <div class="meta-item"><strong>PIN Admin TV</strong>369 (Auto-lock 3 menit idle / tombol Keluar)</div>
+        <div class="meta-item"><strong>Pengembang</strong>adhe.weliington • WA 0899 0615 120</div>
+      </div>
+    </div>
+
+    <section>
+      <h2>1. Ringkasan Produk &amp; Tujuan</h2>
+      <p><strong>Masjid Digital</strong> adalah sistem layar informasi jadwal sholat untuk TV / Android TV Box masjid yang berjalan <strong>100% offline</strong> tanpa ketergantungan internet maupun cloud server. Pembaruan jadwal, pengumuman, poster/video, tema, dan pengaturan dilakukan langsung melalui <strong>Panel Admin TV (PIN 369)</strong> atau melalui <strong>Aplikasi HP Admin</strong> via Wi-Fi LAN, Hotspot HP, TV Hotspot (QR Auto-Connect), maupun Bluetooth Classic RFCOMM.</p>
+      <ul>
+        <li><strong>Zero-Internet Reliability:</strong> Semua aset (jadwal, hitung astronomi Kemenag RI, media, audio bip WAV, audio Tarhim MP3, dan logo) tersimpan lokal di TV Box.</li>
+        <li><strong>Atomic Sync &amp; Rollback:</strong> Sinkronisasi HP → TV menggunakan tahap <code>stage → verify SHA-256 → commit</code> agar layar tidak pernah blank atau korup.</li>
+        <li><strong>Sinkronisasi 2 Arah &amp; Sinkron Waktu:</strong> Admin HP dapat menarik data terbaru dari TV (<code>Versi TV → HP</code>), mendorong update (<code>Versi HP → TV</code>), dan menyinkronkan jam aplikasi TV agar mengikuti jam HP Admin.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>2. Tampilan Layar TV &amp; Tema Visual</h2>
+      <ul>
+        <li><strong>2 Tema Tampilan TV:</strong> <em>Modern Frosted Glass (Al-Jabbar)</em> dan <em>Royal Blue Analog (Nurul Himmah)</em> lengkap dengan jam analog SVG live.</li>
+        <li><strong>5 Palet Warna:</strong> Klasik, Zamrud (Emerald Gold), Biru Royal, Marun Emas, dan Toska Gelap.</li>
+        <li><strong>Identitas &amp; Tanggal:</strong> Nama masjid, alamat, logo masjid kustom (PNG/JPG), tanggal Masehi lengkap dengan tahun, tanggal Hijriah otomatis, serta adjustment <code>+/-</code> hari untuk Masehi &amp; Hijriah.</li>
+        <li><strong>Khusus Hari Jumat:</strong> Kolom waktu Dzuhur otomatis berubah redaksi menjadi <strong>Waktu Jum'at</strong> pada jadwal, countdown, Tarhim, dan overlay Khutbah.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>3. Siklus Waktu Sholat, Audio Tarhim &amp; Fadhilah</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>Fase</th>
+            <th>Pemicu &amp; Durasi</th>
+            <th>Perilaku Layar &amp; Audio</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Tarhim Menjelang Adzan</strong></td>
+            <td>Otomatis <strong>18 menit</strong> sebelum Adzan (dapat diatur 1–60 mnt, on/off)</td>
+            <td>Memutar audio MP3 Tarhim via native <code>MediaPlayer</code> + menampilkan badge indikator di kiri atas. Berhenti otomatis tepat saat masuk countdown 10 detik Pre-Adzan.</td>
+          </tr>
+          <tr>
+            <td><strong>Countdown Masuk Sholat (Pre-Adzan)</strong></td>
+            <td>10 detik menjelang Adzan</td>
+            <td>Overlay full-screen hitung mundur <code>10..1</code> dengan bunyi bip WAV tiap detik dan nada penanda akhir di <code>00</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>Iqomah + Fadhilah Sholat</strong></td>
+            <td>Setelah Adzan s/d Iqomah (default 10 menit)</td>
+            <td>Overlay full-screen countdown Iqomah disertai <strong>Fadhilah Sholat &amp; Referensi Kitab Hadits</strong> (Subuh, Dzuhur, Jum'at, Ashar, Maghrib, Isya) + bunyi bip 10 detik terakhir.</td>
+          </tr>
+          <tr>
+            <td><strong>Mode Break Sholat</strong></td>
+            <td>Setelah Iqomah (default 15 menit)</td>
+            <td>Layar gelap tenang (<em>Serene Dark Mode</em>) selama pelaksanaan sholat berjamaah.</td>
+          </tr>
+          <tr>
+            <td><strong>Mode Khutbah &amp; Sholat Jum'at</strong></td>
+            <td>Saat masuk Waktu Jum'at (default 35 menit)</td>
+            <td>Menampilkan countdown Khutbah &amp; nama Khatib (opsional), video latar dijeda otomatis.</td>
+          </tr>
+          <tr>
+            <td><strong>Senyap Hemat Energi Malam</strong></td>
+            <td>Default mulai <code>22:00</code> selama <code>5 jam</code> (custom +/-)</td>
+            <td>Layar diredupkan, video &amp; seluruh audio (bip/Tarhim) disenyapkan otomatis hingga jam bangun.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>4. Smart Poster, Video Slider &amp; Pengumuman</h2>
+      <ul>
+        <li><strong>Format Didukung:</strong> JPEG, PNG, WebP, dan Video MP4 (termasuk 4 media bawaan Makkah &amp; Madinah yang otomatis tersedia saat pertama instalasi).</li>
+        <li><strong>3 Mode Tampilan per Slide Tersimpan:</strong>
+          <ul>
+            <li><span class="pill">Full Penuh</span> <strong>Full Screen Tanpa Header &amp; Footer</strong> — 100% layar TV penuh (ideal <code>1920 × 1080 px</code> 16:9).</li>
+            <li><span class="pill">Full+HF</span> <strong>Maksimal Full Tengah</strong> — memenuhi area tengah dengan Header &amp; Footer jadwal sholat tetap tampil (ideal <code>1920 × 650 px</code>).</li>
+            <li><span class="pill">Tengah</span> <strong>Screen Tengah Utuh + Blur</strong> — poster tidak terpotong dengan latar blur (ideal <code>1080 × 1080</code>, <code>1080 × 1350</code>, atau <code>1280 × 720</code>).</li>
+          </ul>
+        </li>
+        <li><strong>Kontrol Tayang:</strong> Durasi per slide, interval poster berjalan (<code>0</code> = terus-menerus atau tiap N menit), 5 style transisi (Fade, Geser Kiri, Geser Atas, Zoom, Flip 3D), serta tombol <strong>Uji Slide</strong>.</li>
+        <li><strong>Pengumuman:</strong> Mode <em>Running Text (Ticker)</em> dan <em>Kartu Mengambang (Card)</em>, lengkap dengan fitur Tambah, Edit, Aktif/Off, Hapus, dan <strong>Uji Pengumuman</strong>.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>5. Koneksi HP Admin ↔ TV Box &amp; Panel Admin TV</h2>
+      <ul>
+        <li><strong>Model 1 — HP Hotspot / Router Wi-Fi LAN:</strong> TV menampilkan QR Code &amp; kode pairing singkat untuk koneksi cepat di jaringan lokal.</li>
+        <li><strong>Model 2 — TV Sebagai Hotspot:</strong> TV mengaktifkan Wi-Fi Hotspot lokal + QR Code agar HP Admin dapat <em>Auto-Connect</em> langsung ke TV.</li>
+        <li><strong>Model 3 — Bluetooth Classic RFCOMM:</strong> TV dapat diberi nama Bluetooth ramah (mis. <em>Jam Sholat Masjid Al-Jabbar</em>) agar HP Admin langsung memilih perangkat TV.</li>
+        <li><strong>Panel Admin TV (PIN 369):</strong> Dibuka lewat klik tulisan <code>adhe.weliington</code> di pojok kanan bawah atau tombol Menu/OK remote. Auto-responsive untuk semua resolusi TV, mendukung Remote D-Pad, Keyboard, dan Mouse, tetap terbuka selama aktif mengedit, dan otomatis keluar setelah 3 menit tidak digunakan.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>6. Support &amp; Donasi Pengembangan Sistem</h2>
+      <p>Untuk dukungan teknis, saran fitur, atau donasi pengembangan sistem Masjid Digital:</p>
+      <ul>
+        <li><strong>Copyright:</strong> adhe.weliington</li>
+        <li><strong>WhatsApp:</strong> 0899 0615 120</li>
+        <li><strong>Email:</strong> adhe.bosqu@gmail.com</li>
+      </ul>
+    </section>
+
+    <div class="footer">
+      <strong>adhe.weliington</strong> • Masjid Digital Offline Smart Prayer Display • Dokumen PRD HTML Offline
+    </div>
+  </div>
+</body>
+</html>

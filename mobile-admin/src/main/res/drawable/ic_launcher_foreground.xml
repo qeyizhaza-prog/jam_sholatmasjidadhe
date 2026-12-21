@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Golden Crescent -->
+    <path
+        android:fillColor="#FACC15"
+        android:pathData="M57,18 A8.5,8.5 0 1,0 63.5,31 A6.5,6.5 0 1,1 57,18 Z" />
+    <!-- Mosque Dome -->
+    <path
+        android:fillColor="#FACC15"
+        android:pathData="M32,54 C32,41 42,34 54,34 C66,34 76,41 76,54 Z" />
+    <!-- Mosque Base -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M32,54h44v24h-44z" />
+    <!-- Arch Door -->
+    <path
+        android:fillColor="#06285A"
+        android:pathData="M46,78 L46,64 A8,8 0 0,1 62,64 L62,78 Z" />
+    <!-- Admin Control / Sync Badge (Bottom Right) -->
+    <path
+        android:fillColor="#22C55E"
+        android:pathData="M74,60 A13,13 0 1,0 74,86 A13,13 0 1,0 74,60 Z" />
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:pathData="M68,73 A6,6 0 1,1 74,79" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M79,68 L82,73 L76,73 Z" />
+</vector>
