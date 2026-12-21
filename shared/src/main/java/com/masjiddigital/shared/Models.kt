@@ -35,6 +35,16 @@ data class MosqueSettingsDto(
     val fadhilahLeadMinutes: Int = 15,
     val tarhimEnabled: Boolean = true,
     val tarhimLeadMinutes: Int = 18,
+    val cameraDisplayEnabled: Boolean = false,
+    val cameraIdIndex: Int = 0,
+    val cameraDisplayMode: String = "FULL_SCREEN", // "CENTER_SCREEN", "FULL_SCREEN", "FULL_SCREEN_PURE"
+    val cameraZoomPercent: Int = 100,              // 50..200
+    val cameraOffsetX: Int = 0,                    // -300..300
+    val cameraOffsetY: Int = 0,                    // -300..300
+    val cameraRotation: Int = 0,                   // 0, 90, 180, 270
+    val cameraMirror: Boolean = false,
+    val cameraBrightness: Int = 0,                 // -50..50
+    val cameraContrast: Int = 100,                 // 50..200
     val displayTheme: String = "AL_JABBAR", // "AL_JABBAR" or "ROYAL_ANALOG"
     val colorPalette: String = "DEFAULT",   // "DEFAULT", "EMERALD_GOLD", "ROYAL_BLUE", "MAROON_GOLD", "TEAL_DARK"
     val version: Long = 1,

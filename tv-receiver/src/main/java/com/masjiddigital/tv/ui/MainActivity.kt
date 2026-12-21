@@ -20,6 +20,7 @@ import android.provider.Settings
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebSettings
@@ -66,6 +67,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tvHotspotManager: TvHotspotManager
 
     private lateinit var rootLayout: FrameLayout
+    private lateinit var cameraContainer: FrameLayout
+    private lateinit var cameraController: TvCameraPreviewController
     private lateinit var webView: WebView
     private var qrOverlay: View? = null
     private var approvalOverlay: View? = null
@@ -106,6 +109,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            applyCameraDisplayState()
+        } else {
+            Toast.makeText(this, "Izin Kamera ditolak. Berikan izin Kamera agar Display Camera dapat tampil.", Toast.LENGTH_LONG).show()
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -123,6 +134,7 @@ class MainActivity : AppCompatActivity() {
             dbHelper = dbHelper,
             onCommitSuccess = {
                 runOnUiThread {
+                    applyCameraDisplayState()
                     webView.evaluateJavascript("window.onMasjidDataUpdated && window.onMasjidDataUpdated();", null)
                 }
             }
@@ -191,6 +203,20 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.BLACK)
         }
 
+        // Layer 1 (Bottom): Native Camera2 Preview Container for Live Camera Output Poster
+        cameraContainer = FrameLayout(this).apply {
+            setBackgroundColor(Color.BLACK)
+            visibility = View.GONE
+        }
+        cameraController = TvCameraPreviewController(this, cameraContainer)
+        rootLayout.addView(
+            cameraContainer,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -221,14 +247,21 @@ class MainActivity : AppCompatActivity() {
         )
 
         setContentView(rootLayout)
+        applyCameraDisplayState()
 
         httpServer.start()
         bluetoothServer.startIfAvailable()
         nsdHelper.registerService(pairingManager.tvName, ProtocolConstants.DEFAULT_HTTP_PORT)
     }
 
+    override fun onResume() {
+        super.onResume()
+        applyCameraDisplayState()
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        cameraController.stop()
         try { soundPool?.release() } catch (_: Exception) {}
         soundPool = null
         stopTarhimAudio()
@@ -257,12 +290,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            activeAdminPanel?.let { panel ->
-                if (panel.handleKeyEvent(event.keyCode, event)) {
-                    return true
-                }
+        activeAdminPanel?.let { panel ->
+            if (panel.handleKeyEvent(event.keyCode, event)) {
+                return true
             }
+        }
+        if (event.action == KeyEvent.ACTION_DOWN) {
             if (event.keyCode == KeyEvent.KEYCODE_ESCAPE && qrOverlay != null) {
                 hideQrPairingOverlay()
                 return true
@@ -546,6 +579,7 @@ class MainActivity : AppCompatActivity() {
                 runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }
             },
             onGetBluetoothName = { bluetoothServer.getBluetoothName() },
+            onGetCameraList = { cameraController.listAvailableCameras() },
             onSetBluetoothFriendlyName = {
                 val mosque = dbHelper.getSettings().mosqueName.take(18)
                 val ok = bluetoothServer.setFriendlyName("Jam Sholat $mosque")
@@ -569,6 +603,7 @@ class MainActivity : AppCompatActivity() {
             onDataChanged = {
                 lastAdminUnlockedMs = System.currentTimeMillis()
                 runOnUiThread {
+                    applyCameraDisplayState()
                     webView.evaluateJavascript("window.onMasjidDataUpdated && window.onMasjidDataUpdated();", null)
                 }
             },
@@ -590,7 +625,32 @@ class MainActivity : AppCompatActivity() {
         activeAdminPanel = panel
         val view = panel.buildView(startUnlocked = withinGrace)
         adminPanelOverlay = view
+        // Prevent background WebView from stealing mouse/keyboard/remote focus while Admin Panel is active
+        webView.clearFocus()
+        webView.isFocusable = false
+        webView.isFocusableInTouchMode = false
+        webView.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         rootLayout.addView(view, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        view.bringToFront()
+        panel.focusInitialControl()
+    }
+
+    private fun applyCameraDisplayState() {
+        runOnUiThread {
+            val s = dbHelper.getSettings()
+            if (!s.cameraDisplayEnabled) {
+                cameraController.stop()
+                webView.setBackgroundColor(Color.BLACK)
+                return@runOnUiThread
+            }
+            val hasPerm = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+            if (!hasPerm) {
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                return@runOnUiThread
+            }
+            webView.setBackgroundColor(Color.TRANSPARENT)
+            cameraController.applySettings(s)
+        }
     }
 
     private fun hideTvAdminPanel(lockSession: Boolean = true) {
@@ -598,6 +658,11 @@ class MainActivity : AppCompatActivity() {
         adminPanelOverlay?.let { rootLayout.removeView(it) }
         adminPanelOverlay = null
         activeAdminPanel = null
+        if (qrOverlay == null) {
+            webView.isFocusable = true
+            webView.isFocusableInTouchMode = true
+            webView.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        }
         if (lockSession) {
             lastAdminUnlockedMs = 0L
         }

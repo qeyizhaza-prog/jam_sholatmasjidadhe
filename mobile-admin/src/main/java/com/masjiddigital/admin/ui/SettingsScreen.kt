@@ -2,14 +2,11 @@ package com.masjiddigital.admin.ui
 
 import android.content.Intent
 import android.net.Uri
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.*
@@ -21,9 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.masjiddigital.shared.AppSupportInfo
 import com.masjiddigital.shared.MosqueSettingsDto
 
@@ -56,12 +50,20 @@ fun SettingsScreen(
     var fadhilahLeadMinutes by remember(settings) { mutableStateOf(settings.fadhilahLeadMinutes.toString()) }
     var tarhimEnabled by remember(settings) { mutableStateOf(settings.tarhimEnabled) }
     var tarhimLeadMinutes by remember(settings) { mutableStateOf(settings.tarhimLeadMinutes.toString()) }
+    var cameraDisplayEnabled by remember(settings) { mutableStateOf(settings.cameraDisplayEnabled) }
+    var cameraDisplayMode by remember(settings) { mutableStateOf(settings.cameraDisplayMode) }
+    var cameraZoomPercent by remember(settings) { mutableStateOf(settings.cameraZoomPercent.toString()) }
+    var cameraOffsetX by remember(settings) { mutableStateOf(settings.cameraOffsetX.toString()) }
+    var cameraOffsetY by remember(settings) { mutableStateOf(settings.cameraOffsetY.toString()) }
+    var cameraRotation by remember(settings) { mutableStateOf(settings.cameraRotation) }
+    var cameraMirror by remember(settings) { mutableStateOf(settings.cameraMirror) }
+    var cameraBrightness by remember(settings) { mutableStateOf(settings.cameraBrightness.toString()) }
+    var cameraContrast by remember(settings) { mutableStateOf(settings.cameraContrast.toString()) }
     var displayTheme by remember(settings) { mutableStateOf(settings.displayTheme) }
     var colorPalette by remember(settings) { mutableStateOf(settings.colorPalette) }
     var showSeconds by remember(settings) { mutableStateOf(settings.showSeconds) }
     var muadzinMode by remember(settings) { mutableStateOf(settings.muadzinMode) }
     var audioMuted by remember(settings) { mutableStateOf(settings.audioMuted) }
-    var showPrdDialog by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -216,6 +218,53 @@ fun SettingsScreen(
             modifier = Modifier.fillMaxWidth()
         )
 
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        Text("Display Camera Output Poster & Adjustment Display", fontWeight = FontWeight.Bold, fontSize = 14.sp, color = NavyHeader)
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("Aktifkan Live Camera Output (USB/HDMI)")
+            Switch(checked = cameraDisplayEnabled, onCheckedChange = { cameraDisplayEnabled = it })
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+        ) {
+            listOf(
+                "CENTER_SCREEN" to "Tengah",
+                "FULL_SCREEN" to "Full+HF",
+                "FULL_SCREEN_PURE" to "Full Penuh"
+            ).forEach { (code, label) ->
+                FilterChip(
+                    selected = cameraDisplayMode == code,
+                    onClick = { cameraDisplayMode = code },
+                    label = { Text(label) }
+                )
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = cameraZoomPercent, onValueChange = { cameraZoomPercent = it }, label = { Text("Zoom (50-200%)") }, modifier = Modifier.weight(1f))
+            OutlinedTextField(value = cameraOffsetX, onValueChange = { cameraOffsetX = it }, label = { Text("Geser X") }, modifier = Modifier.weight(1f))
+            OutlinedTextField(value = cameraOffsetY, onValueChange = { cameraOffsetY = it }, label = { Text("Geser Y") }, modifier = Modifier.weight(1f))
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(value = cameraBrightness, onValueChange = { cameraBrightness = it }, label = { Text("Cerah (-50..50)") }, modifier = Modifier.weight(1f))
+            OutlinedTextField(value = cameraContrast, onValueChange = { cameraContrast = it }, label = { Text("Kontras (50-200%)") }, modifier = Modifier.weight(1f))
+        }
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = { cameraRotation = (cameraRotation + 90) % 360 }) {
+                Text("Rotasi: ${cameraRotation}°")
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Mirror Flip")
+                Spacer(Modifier.width(6.dp))
+                Switch(checked = cameraMirror, onCheckedChange = { cameraMirror = it })
+            }
+        }
+
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("Tampilkan Badge Mode Muadzin")
             Switch(checked = muadzinMode, onCheckedChange = { muadzinMode = it })
@@ -258,6 +307,15 @@ fun SettingsScreen(
                         fadhilahLeadMinutes = (fadhilahLeadMinutes.toIntOrNull() ?: 15).coerceIn(1, 60),
                         tarhimEnabled = tarhimEnabled,
                         tarhimLeadMinutes = (tarhimLeadMinutes.toIntOrNull() ?: 18).coerceIn(1, 60),
+                        cameraDisplayEnabled = cameraDisplayEnabled,
+                        cameraDisplayMode = cameraDisplayMode,
+                        cameraZoomPercent = (cameraZoomPercent.toIntOrNull() ?: 100).coerceIn(50, 200),
+                        cameraOffsetX = (cameraOffsetX.toIntOrNull() ?: 0).coerceIn(-300, 300),
+                        cameraOffsetY = (cameraOffsetY.toIntOrNull() ?: 0).coerceIn(-300, 300),
+                        cameraRotation = cameraRotation,
+                        cameraMirror = cameraMirror,
+                        cameraBrightness = (cameraBrightness.toIntOrNull() ?: 0).coerceIn(-50, 50),
+                        cameraContrast = (cameraContrast.toIntOrNull() ?: 100).coerceIn(50, 200),
                         displayTheme = displayTheme,
                         colorPalette = colorPalette,
                         showSeconds = showSeconds,
@@ -272,48 +330,6 @@ fun SettingsScreen(
         }
 
         HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
-
-        OutlinedButton(
-            onClick = { showPrdDialog = true },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(Icons.Default.Description, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("Buka Dokumen PRD Sistem (HTML Offline)")
-        }
-
-        if (showPrdDialog) {
-            Dialog(
-                onDismissRequest = { showPrdDialog = false },
-                properties = DialogProperties(usePlatformDefaultWidth = false)
-            ) {
-                Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0F172A)) {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("PRD Masjid Digital (HTML)", color = Color(0xFFFACC15), fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                            TextButton(onClick = { showPrdDialog = false }) {
-                                Text("Tutup", color = Color.White)
-                            }
-                        }
-                        AndroidView(
-                            factory = { ctx ->
-                                WebView(ctx).apply {
-                                    setBackgroundColor(android.graphics.Color.rgb(15, 23, 42))
-                                    this.settings.allowFileAccess = true
-                                    webViewClient = WebViewClient()
-                                    loadUrl("file:///android_asset/prd.html")
-                                }
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-            }
-        }
 
         Card(colors = CardDefaults.cardColors(containerColor = Color.White)) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

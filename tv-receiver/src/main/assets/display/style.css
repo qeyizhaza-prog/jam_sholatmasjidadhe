@@ -160,6 +160,18 @@ html, body {
   pointer-events: none !important;
 }
 
+/* Transparent poster stage when Live Camera Output is active behind WebView */
+html.camera-active,
+body.camera-active,
+.tv-screen.camera-active {
+  background: transparent !important;
+}
+
+.tv-screen.camera-active #media-stage {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
 /* Mode 2: Screen Tengah (keeps poster/video fully uncropped in center with ambient blur backdrop) */
 .media-layer.poster-contain,
 .media-layer.poster-center-safe {

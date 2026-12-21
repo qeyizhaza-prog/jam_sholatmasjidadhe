@@ -8,12 +8,17 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.StateListDrawable
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
+import android.text.InputFilter
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.*
@@ -46,6 +51,7 @@ class TvAdminPanelOverlay(
     private val onBuildPairingPayload: (connectionModel: String, customSsid: String?, customPass: String?) -> PairingQrPayload,
     private val onOpenWifiSettings: () -> Unit,
     private val onGetBluetoothName: () -> String,
+    private val onGetCameraList: () -> List<String>,
     private val onSetBluetoothFriendlyName: () -> Unit,
     private val onMakeBluetoothDiscoverable: () -> Unit,
     private val onDataChanged: () -> Unit,
@@ -95,60 +101,81 @@ class TvAdminPanelOverlay(
     }.apply {
         setBackgroundColor(Color.argb(232, 8, 15, 28))
         isClickable = true
-        isFocusable = true
-        isFocusableInTouchMode = true
+        isFocusable = false
+        isFocusableInTouchMode = false
+        descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
     }
 
     private var enteredPin = StringBuilder()
     private var isPinMode = true
-    private var pinDisplayView: TextView? = null
+    private var pinInputView: EditText? = null
     private var pinErrorView: TextView? = null
+    private var initialFocusView: View? = null
+    private var updatingPinText = false
     private var activeTabIndex = 0
     private var selectTabAction: ((Int) -> Unit)? = null
+
+    fun focusInitialControl() {
+        rootBackdrop.post {
+            initialFocusView?.requestFocus()
+        }
+    }
 
     /**
      * Handles physical keyboard & remote key events cleanly when overlay is open.
      */
     fun handleKeyEvent(keyCode: Int, event: KeyEvent?): Boolean {
-        if (event != null && event.action != KeyEvent.ACTION_DOWN) return false
+        val action = event?.action ?: KeyEvent.ACTION_DOWN
         resetIdleTimer()
 
-        if (keyCode == KeyEvent.KEYCODE_ESCAPE || keyCode == KeyEvent.KEYCODE_BACK) {
-            if (isPinMode) {
-                onExplicitExit(false)
-            } else {
-                onExplicitExit(false)
+        if (keyCode == KeyEvent.KEYCODE_ESCAPE) {
+            if (action == KeyEvent.ACTION_DOWN) onExplicitExit(false)
+            return true
+        }
+
+        if (keyCode == KeyEvent.KEYCODE_BACK) {
+            val focused = rootBackdrop.findFocus()
+            if (!isPinMode && focused is EditText) {
+                if (action == KeyEvent.ACTION_DOWN) {
+                    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                    imm?.hideSoftInputFromWindow(focused.windowToken, 0)
+                    focused.clearFocus()
+                }
+                return true
             }
+            if (action == KeyEvent.ACTION_DOWN) onExplicitExit(false)
             return true
         }
 
         if (isPinMode) {
             val digit = keyCodeToDigit(keyCode)
+                ?: event?.unicodeChar?.let { ch -> if (ch in '0'.code..'9'.code) ch.toChar().toString() else null }
             if (digit != null) {
-                appendPinDigit(digit)
+                if (action == KeyEvent.ACTION_DOWN) appendPinDigit(digit)
                 return true
             }
             if (keyCode == KeyEvent.KEYCODE_DEL || keyCode == KeyEvent.KEYCODE_FORWARD_DEL) {
-                backspacePin()
+                if (action == KeyEvent.ACTION_DOWN) backspacePin()
                 return true
             }
             if (keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER) {
                 if (enteredPin.isNotEmpty()) {
-                    tryUnlockPin()
+                    if (action == KeyEvent.ACTION_DOWN) tryUnlockPin()
                     return true
                 }
             }
             return false
         }
 
-        // Keyboard shortcuts inside Admin Dashboard: F1..F6 switch tabs
+        // Keyboard shortcuts inside Admin Dashboard: F1..F7 switch tabs
         when (keyCode) {
-            KeyEvent.KEYCODE_F1 -> { selectTabAction?.invoke(0); return true }
-            KeyEvent.KEYCODE_F2 -> { selectTabAction?.invoke(1); return true }
-            KeyEvent.KEYCODE_F3 -> { selectTabAction?.invoke(2); return true }
-            KeyEvent.KEYCODE_F4 -> { selectTabAction?.invoke(3); return true }
-            KeyEvent.KEYCODE_F5 -> { selectTabAction?.invoke(4); return true }
-            KeyEvent.KEYCODE_F6 -> { selectTabAction?.invoke(5); return true }
+            KeyEvent.KEYCODE_F1 -> { if (action == KeyEvent.ACTION_DOWN) selectTabAction?.invoke(0); return true }
+            KeyEvent.KEYCODE_F2 -> { if (action == KeyEvent.ACTION_DOWN) selectTabAction?.invoke(1); return true }
+            KeyEvent.KEYCODE_F3 -> { if (action == KeyEvent.ACTION_DOWN) selectTabAction?.invoke(2); return true }
+            KeyEvent.KEYCODE_F4 -> { if (action == KeyEvent.ACTION_DOWN) selectTabAction?.invoke(3); return true }
+            KeyEvent.KEYCODE_F5 -> { if (action == KeyEvent.ACTION_DOWN) selectTabAction?.invoke(4); return true }
+            KeyEvent.KEYCODE_F6 -> { if (action == KeyEvent.ACTION_DOWN) selectTabAction?.invoke(5); return true }
+            KeyEvent.KEYCODE_F7 -> { if (action == KeyEvent.ACTION_DOWN) selectTabAction?.invoke(6); return true }
         }
         return false
     }
@@ -171,7 +198,10 @@ class TvAdminPanelOverlay(
         val masked = (0 until 3).joinToString("  ") { idx ->
             if (idx < enteredPin.length) "●" else "_"
         }
-        pinDisplayView?.text = masked
+        updatingPinText = true
+        pinInputView?.setText(masked)
+        pinInputView?.setSelection(masked.length)
+        updatingPinText = false
     }
 
     private fun appendPinDigit(digit: String) {
@@ -196,9 +226,12 @@ class TvAdminPanelOverlay(
     private fun tryUnlockPin() {
         if (enteredPin.toString() == AppSupportInfo.TV_ADMIN_PIN) {
             isPinMode = false
+            val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            pinInputView?.let { imm?.hideSoftInputFromWindow(it.windowToken, 0) }
             onUnlocked()
             resetIdleTimer()
             showAdminDashboard()
+            focusInitialControl()
         } else {
             pinErrorView?.text = "PIN salah. Silakan coba lagi."
             enteredPin.clear()
@@ -223,69 +256,112 @@ class TvAdminPanelOverlay(
         enteredPin.clear()
 
         val dm = context.resources.displayMetrics
-        val compact = dm.heightPixels < 650 || dm.widthPixels < 900
+        val widthDp = dm.widthPixels / density
+        val heightDp = dm.heightPixels / density
+        val isLandscape = widthDp >= 540f
+        val compact = heightDp < 500f
 
-        val scroll = ScrollView(context).apply {
-            isFillViewport = true
-        }
-        val centerBox = FrameLayout(context).apply {
-            setPadding(16.dp(), 16.dp(), 16.dp(), 16.dp())
-        }
+        val padH = (if (compact) 16 else 22).dp()
+        val padV = (if (compact) 12 else 18).dp()
 
         val card = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            val padH = if (compact) 20.dp() else 32.dp()
-            val padV = if (compact) 16.dp() else 24.dp()
+            orientation = if (isLandscape) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
             setPadding(padH, padV, padH, padV)
-            gravity = Gravity.CENTER_HORIZONTAL
-            background = roundedBg(Color.rgb(22, 33, 52), 20f.dpF(), Color.rgb(229, 160, 0), 2.dp())
+            gravity = Gravity.CENTER
+            background = roundedBg(Color.rgb(22, 33, 52), 18f.dpF(), Color.rgb(229, 160, 0), 2.dp())
         }
 
-        card.addView(TextView(context).apply {
+        // Left / Top Info & PIN Box Column
+        val infoCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            if (isLandscape) {
+                setPadding(0, 0, 18.dp(), 0)
+            }
+        }
+
+        infoCol.addView(TextView(context).apply {
             text = "Panel Admin TV"
-            textSize = if (compact) 20f else 24f
+            textSize = if (compact) 18f else 22f
             setTextColor(Color.WHITE)
             setTypeface(null, Typeface.BOLD)
         })
 
-        card.addView(TextView(context).apply {
-            text = "Ketik PIN via Keyboard (0-9) atau klik/pilih tombol di bawah"
-            textSize = if (compact) 12f else 13f
+        infoCol.addView(TextView(context).apply {
+            text = "Ketik PIN (Keyboard 0-9)\natau klik / pilih angka di keypad"
+            textSize = if (compact) 11.5f else 12.5f
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(190, 206, 224))
-            setPadding(0, 4.dp(), 0, 12.dp())
+            setPadding(0, 4.dp(), 0, 10.dp())
         })
 
-        val pinDisplay = TextView(context).apply {
-            text = "_  _  _"
-            textSize = if (compact) 26f else 32f
+        val pinEdit = EditText(context).apply {
+            setText("_  _  _")
+            textSize = if (compact) 22f else 26f
             setTextColor(Color.rgb(250, 204, 21))
             setTypeface(null, Typeface.BOLD)
-            letterSpacing = 0.25f
+            letterSpacing = 0.2f
             gravity = Gravity.CENTER
-            setPadding(18.dp(), 10.dp(), 18.dp(), 10.dp())
-            background = roundedBg(Color.rgb(15, 23, 42), 12f.dpF(), Color.argb(90, 255, 255, 255), 1.dp())
+            isSingleLine = true
+            isCursorVisible = false
+            isFocusable = true
+            isFocusableInTouchMode = true
+            inputType = InputType.TYPE_CLASS_NUMBER
+            imeOptions = EditorInfo.IME_ACTION_DONE
+            setPadding(14.dp(), 8.dp(), 14.dp(), 8.dp())
+            background = roundedBg(Color.rgb(15, 23, 42), 12f.dpF(), Color.argb(110, 250, 204, 21), 1.dp())
+            setOnEditorActionListener { _, _, _ ->
+                if (enteredPin.isNotEmpty()) tryUnlockPin()
+                true
+            }
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun afterTextChanged(s: Editable?) {
+                    if (updatingPinText) return
+                    val digits = s?.toString()?.filter { it.isDigit() } ?: ""
+                    if (digits.isNotEmpty()) {
+                        digits.forEach { d -> appendPinDigit(d.toString()) }
+                    } else {
+                        updatePinDisplay()
+                    }
+                }
+            })
         }
-        pinDisplayView = pinDisplay
-        card.addView(pinDisplay, LinearLayout.LayoutParams(220.dp(), LinearLayout.LayoutParams.WRAP_CONTENT))
+        pinInputView = pinEdit
+        val pinBoxW = (if (isLandscape) 190 else 210).dp()
+        infoCol.addView(pinEdit, LinearLayout.LayoutParams(pinBoxW, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val errorLabel = TextView(context).apply {
             text = ""
             textSize = 12f
+            gravity = Gravity.CENTER
             setTextColor(Color.rgb(248, 113, 113))
-            setPadding(0, 6.dp(), 0, 8.dp())
+            setPadding(0, 5.dp(), 0, 6.dp())
         }
         pinErrorView = errorLabel
-        card.addView(errorLabel)
+        infoCol.addView(errorLabel)
 
-        // Responsive 3x4 keypad (works with Mouse, Touch, D-Pad, and Keyboard)
+        val btnCancel = makeInteractiveButton("Keluar Panel (Esc)", Color.rgb(51, 65, 85), 12f) { onExplicitExit(false) }
+        infoCol.addView(btnCancel, LinearLayout.LayoutParams(pinBoxW, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = 4.dp()
+        })
+
+        infoCol.addView(TextView(context).apply {
+            text = AppSupportInfo.COPYRIGHT_TEXT
+            textSize = 11f
+            setTextColor(Color.rgb(148, 163, 184))
+            setPadding(0, 8.dp(), 0, 0)
+        })
+
+        // Responsive 3x4 keypad (auto-scaled to heightDp & widthDp so it NEVER clips on 720p/1080p/4K TVs)
         val grid = GridLayout(context).apply {
             columnCount = 3
             rowCount = 4
         }
 
-        val btnW = if (compact) 78.dp() else 92.dp()
-        val btnH = if (compact) 46.dp() else 54.dp()
+        val btnW = ((widthDp * (if (isLandscape) 0.095f else 0.22f)).toInt().coerceIn(66, 92)).dp()
+        val btnH = ((heightDp * (if (isLandscape) 0.115f else 0.085f)).toInt().coerceIn(36, 52)).dp()
         val btnMargin = 4.dp()
 
         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "Hapus", "0", "Masuk")
@@ -296,7 +372,7 @@ class TvAdminPanelOverlay(
                 "Hapus" -> Color.rgb(185, 28, 28)
                 else -> Color.rgb(38, 54, 82)
             }
-            val btn = makeInteractiveButton(label, baseColor, if (label.length == 1) 18f else 13f) {
+            val btn = makeInteractiveButton(label, baseColor, if (label.length == 1) 16f else 11.5f) {
                 when (label) {
                     "Hapus" -> backspacePin()
                     "Masuk" -> tryUnlockPin()
@@ -311,31 +387,35 @@ class TvAdminPanelOverlay(
             }
             grid.addView(btn, lp)
         }
-        card.addView(grid)
 
-        val btnCancel = makeInteractiveButton("Keluar Panel (Esc)", Color.rgb(51, 65, 85), 13f) { onExplicitExit(false) }
-        card.addView(btnCancel, LinearLayout.LayoutParams(190.dp(), LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = 12.dp()
+        card.addView(infoCol)
+        card.addView(grid, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            if (!isLandscape) topMargin = 8.dp()
         })
 
-        card.addView(TextView(context).apply {
-            text = AppSupportInfo.COPYRIGHT_TEXT
-            textSize = 11f
-            setTextColor(Color.rgb(148, 163, 184))
-            setPadding(0, 10.dp(), 0, 0)
-        })
-
-        centerBox.addView(
-            card,
-            FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.CENTER
+        if (isLandscape) {
+            // Fits easily within safe TV overscan bounds without clipping
+            rootBackdrop.addView(
+                card,
+                FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    FrameLayout.LayoutParams.WRAP_CONTENT,
+                    Gravity.CENTER
+                )
             )
-        )
-        scroll.addView(centerBox)
-        rootBackdrop.addView(scroll, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-        firstKeyBtn?.requestFocus()
+        } else {
+            val scroll = ScrollView(context).apply { isFillViewport = true }
+            val box = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_HORIZONTAL or Gravity.TOP
+                setPadding(12.dp(), 16.dp(), 12.dp(), 16.dp())
+                addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+            scroll.addView(box)
+            rootBackdrop.addView(scroll, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+        }
+
+        initialFocusView = firstKeyBtn
         return rootBackdrop
     }
 
@@ -435,7 +515,8 @@ class TvAdminPanelOverlay(
         rootBackdrop.addView(container, FrameLayout.LayoutParams(panelW, panelH, Gravity.CENTER))
 
         selectTab(0)
-        tabButtons.firstOrNull()?.requestFocus()
+        initialFocusView = tabButtons.firstOrNull()
+        initialFocusView?.requestFocus()
     }
 
     private fun buildSettingsTab(isWide: Boolean): View {
@@ -1111,6 +1192,159 @@ class TvAdminPanelOverlay(
         }
         wrapper.addView(btnPick, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
+        // Display Camera Output Poster & Live Display Adjustment Box
+        val camList = onGetCameraList()
+        val camBox = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12.dp(), 10.dp(), 12.dp(), 10.dp())
+            background = roundedBg(Color.rgb(20, 34, 54), 12f.dpF(), Color.argb(95, 56, 189, 248), 1.dp())
+        }
+        camBox.addView(TextView(context).apply {
+            text = "Display Camera Output Poster & Adjustment Display (USB Webcam / HDMI Capture)"
+            textSize = 13f
+            setTextColor(Color.rgb(56, 189, 248))
+            setTypeface(null, Typeface.BOLD)
+            setPadding(0, 0, 0, 4.dp())
+        })
+        val currentCamLabel = if (camList.isEmpty()) {
+            "Kamera belum terdeteksi (sambungkan USB Webcam / HDMI Capture ke TV Box)"
+        } else {
+            val idx = settings.cameraIdIndex.coerceIn(0, camList.lastIndex)
+            "Sumber Aktif: ${camList[idx]} (Total ${camList.size} kamera)"
+        }
+        camBox.addView(TextView(context).apply {
+            text = currentCamLabel
+            textSize = 11.5f
+            setTextColor(Color.rgb(190, 224, 255))
+            setPadding(0, 0, 0, 6.dp())
+        })
+
+        fun updateCameraSetting(transform: (MosqueSettingsDto) -> MosqueSettingsDto) {
+            val updated = transform(dbHelper.getSettings())
+            dbHelper.saveSettingsDirect(updated)
+            onDataChanged()
+            onReloadTab()
+        }
+
+        val cbCamEnable = makeCheckbox("Aktifkan Live Camera Output di Area Poster", settings.cameraDisplayEnabled).apply {
+            setOnCheckedChangeListener { _, isChecked ->
+                updateCameraSetting { it.copy(cameraDisplayEnabled = isChecked) }
+            }
+        }
+        camBox.addView(cbCamEnable)
+
+        // Camera Display Mode (Tengah / Full+HF / Full Penuh) + Switch Source
+        val camModeScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
+        val camModeRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 4.dp(), 0, 6.dp())
+        }
+        listOf(
+            "CENTER_SCREEN" to "Mode: Tengah",
+            "FULL_SCREEN" to "Mode: Full+HF",
+            "FULL_SCREEN_PURE" to "Mode: Full Penuh"
+        ).forEach { (modeCode, label) ->
+            val isSel = settings.cameraDisplayMode == modeCode
+            camModeRow.addView(
+                makeInteractiveButton(label, if (isSel) Color.rgb(21, 122, 60) else Color.rgb(38, 54, 82), 11f) {
+                    updateCameraSetting { it.copy(cameraDisplayMode = modeCode) }
+                },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = 6.dp() }
+            )
+        }
+        if (camList.size > 1) {
+            camModeRow.addView(makeInteractiveButton("Ganti Kamera", Color.rgb(11, 104, 199), 11f) {
+                updateCameraSetting { it.copy(cameraIdIndex = (it.cameraIdIndex + 1) % camList.size) }
+            })
+        }
+        camModeScroll.addView(camModeRow)
+        camBox.addView(camModeScroll)
+
+        // Display Adjustment Status Summary
+        camBox.addView(TextView(context).apply {
+            text = "Adjustment: Zoom ${settings.cameraZoomPercent}% • Geser X:${settings.cameraOffsetX} Y:${settings.cameraOffsetY} • Rotasi ${settings.cameraRotation}° • Mirror: ${if (settings.cameraMirror) "ON" else "OFF"} • Cerah:${settings.cameraBrightness} • Kontras:${settings.cameraContrast}%"
+            textSize = 11.5f
+            setTextColor(Color.rgb(250, 204, 21))
+            setPadding(0, 2.dp(), 0, 6.dp())
+        })
+
+        // Adjustment Controls Row 1: Zoom, Offset X, Offset Y
+        val adjScroll1 = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
+        val adjRow1 = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, 6.dp())
+        }
+        listOf(
+            "Zoom -" to { updateCameraSetting { it.copy(cameraZoomPercent = (it.cameraZoomPercent - 10).coerceAtLeast(50)) } },
+            "Zoom +" to { updateCameraSetting { it.copy(cameraZoomPercent = (it.cameraZoomPercent + 10).coerceAtMost(200)) } },
+            "◀ X-" to { updateCameraSetting { it.copy(cameraOffsetX = (it.cameraOffsetX - 20).coerceAtLeast(-300)) } },
+            "X+ ▶" to { updateCameraSetting { it.copy(cameraOffsetX = (it.cameraOffsetX + 20).coerceAtMost(300)) } },
+            "▲ Y-" to { updateCameraSetting { it.copy(cameraOffsetY = (it.cameraOffsetY - 20).coerceAtLeast(-300)) } },
+            "Y+ ▼" to { updateCameraSetting { it.copy(cameraOffsetY = (it.cameraOffsetY + 20).coerceAtMost(300)) } }
+        ).forEachIndexed { idx, (lbl, act) ->
+            adjRow1.addView(
+                makeInteractiveButton(lbl, Color.rgb(51, 65, 85), 11f, act),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    if (idx < 5) marginEnd = 6.dp()
+                }
+            )
+        }
+        adjScroll1.addView(adjRow1)
+        camBox.addView(adjScroll1)
+
+        // Adjustment Controls Row 2: Rotation, Mirror, Brightness, Contrast
+        val adjScroll2 = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false }
+        val adjRow2 = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 0, 0, 6.dp())
+        }
+        listOf(
+            "Putar 90°" to { updateCameraSetting { it.copy(cameraRotation = (it.cameraRotation + 90) % 360) } },
+            (if (settings.cameraMirror) "Mirror: ON" else "Mirror: OFF") to { updateCameraSetting { it.copy(cameraMirror = !it.cameraMirror) } },
+            "Cerah -" to { updateCameraSetting { it.copy(cameraBrightness = (it.cameraBrightness - 5).coerceAtLeast(-50)) } },
+            "Cerah +" to { updateCameraSetting { it.copy(cameraBrightness = (it.cameraBrightness + 5).coerceAtMost(50)) } },
+            "Kontras -" to { updateCameraSetting { it.copy(cameraContrast = (it.cameraContrast - 10).coerceAtLeast(50)) } },
+            "Kontras +" to { updateCameraSetting { it.copy(cameraContrast = (it.cameraContrast + 10).coerceAtMost(200)) } }
+        ).forEachIndexed { idx, (lbl, act) ->
+            adjRow2.addView(
+                makeInteractiveButton(lbl, Color.rgb(51, 65, 85), 11f, act),
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                    if (idx < 5) marginEnd = 6.dp()
+                }
+            )
+        }
+        adjScroll2.addView(adjRow2)
+        camBox.addView(adjScroll2)
+
+        val camActionRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(makeInteractiveButton("Preview Kamera di Layar TV", Color.rgb(11, 104, 199), 11.5f) {
+                if (!dbHelper.getSettings().cameraDisplayEnabled) {
+                    dbHelper.saveSettingsDirect(dbHelper.getSettings().copy(cameraDisplayEnabled = true))
+                    onDataChanged()
+                }
+                onPreviewDismiss()
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { marginEnd = 6.dp() })
+            addView(makeInteractiveButton("Reset Adjustment", Color.rgb(185, 28, 28), 11.5f) {
+                updateCameraSetting {
+                    it.copy(
+                        cameraZoomPercent = 100,
+                        cameraOffsetX = 0,
+                        cameraOffsetY = 0,
+                        cameraRotation = 0,
+                        cameraMirror = false,
+                        cameraBrightness = 0,
+                        cameraContrast = 100
+                    )
+                }
+                Toast.makeText(context, "Adjustment display kamera direset ke default.", Toast.LENGTH_SHORT).show()
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        camBox.addView(camActionRow)
+        wrapper.addView(camBox, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            topMargin = 10.dp()
+        })
+
         // Info ukuran ideal untuk 3 mode slide (Full Penuh Tanpa Header/Footer, Maksimal Tengah, Screen Tengah)
         wrapper.addView(TextView(context).apply {
             text = "Info Ukuran Ideal Slide:\n" +
@@ -1529,10 +1763,17 @@ class TvAdminPanelOverlay(
             isSingleLine = true
             isFocusable = true
             isFocusableInTouchMode = true
+            isClickable = true
             setTextColor(Color.WHITE)
             textSize = 14f
             setPadding(12.dp(), 9.dp(), 12.dp(), 9.dp())
             background = makeFieldBg()
+            setOnClickListener {
+                requestFocus()
+                setSelection(text?.length ?: 0)
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+            }
         }
         box.addView(et, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         return box to et
@@ -1616,7 +1857,9 @@ class TvAdminPanelOverlay(
             text = label
             textSize = textSizeSp
             isAllCaps = false
+            isClickable = true
             isFocusable = true
+            isFocusableInTouchMode = false
             minWidth = 0
             minimumWidth = 0
             minHeight = 36.dp()

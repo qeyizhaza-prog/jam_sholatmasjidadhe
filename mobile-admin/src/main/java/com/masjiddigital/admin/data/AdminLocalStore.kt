@@ -40,7 +40,7 @@ data class PendingChangeSummary(
 }
 
 class AdminLocalStore(private val context: Context) :
-    SQLiteOpenHelper(context, "masjid_admin_local.db", null, 10) {
+    SQLiteOpenHelper(context, "masjid_admin_local.db", null, 11) {
 
     private val prefs = context.getSharedPreferences("masjid_admin_prefs", Context.MODE_PRIVATE)
     val localMediaDir: File = File(context.filesDir, "admin_media").apply { mkdirs() }
@@ -84,6 +84,16 @@ class AdminLocalStore(private val context: Context) :
                 fadhilah_lead_minutes INTEGER NOT NULL DEFAULT 15,
                 tarhim_enabled INTEGER NOT NULL DEFAULT 1,
                 tarhim_lead_minutes INTEGER NOT NULL DEFAULT 18,
+                camera_display_enabled INTEGER NOT NULL DEFAULT 0,
+                camera_id_index INTEGER NOT NULL DEFAULT 0,
+                camera_display_mode TEXT NOT NULL DEFAULT 'FULL_SCREEN',
+                camera_zoom_percent INTEGER NOT NULL DEFAULT 100,
+                camera_offset_x INTEGER NOT NULL DEFAULT 0,
+                camera_offset_y INTEGER NOT NULL DEFAULT 0,
+                camera_rotation INTEGER NOT NULL DEFAULT 0,
+                camera_mirror INTEGER NOT NULL DEFAULT 0,
+                camera_brightness INTEGER NOT NULL DEFAULT 0,
+                camera_contrast INTEGER NOT NULL DEFAULT 100,
                 display_theme TEXT NOT NULL DEFAULT 'AL_JABBAR',
                 color_palette TEXT NOT NULL DEFAULT 'DEFAULT',
                 base_version INTEGER NOT NULL DEFAULT 1,
@@ -217,6 +227,18 @@ class AdminLocalStore(private val context: Context) :
             db.execSQL("ALTER TABLE settings_draft ADD COLUMN tarhim_enabled INTEGER NOT NULL DEFAULT 1")
             db.execSQL("ALTER TABLE settings_draft ADD COLUMN tarhim_lead_minutes INTEGER NOT NULL DEFAULT 18")
         }
+        if (oldVersion < 11) {
+            db.execSQL("ALTER TABLE settings_draft ADD COLUMN camera_display_enabled INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE settings_draft ADD COLUMN camera_id_index INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE settings_draft ADD COLUMN camera_display_mode TEXT NOT NULL DEFAULT 'FULL_SCREEN'")
+            db.execSQL("ALTER TABLE settings_draft ADD COLUMN camera_zoom_percent INTEGER NOT NULL DEFAULT 100")
+            db.execSQL("ALTER TABLE settings_draft ADD COLUMN camera_offset_x INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE settings_draft ADD COLUMN camera_offset_y INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE settings_draft ADD COLUMN camera_rotation INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE settings_draft ADD COLUMN camera_mirror INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE settings_draft ADD COLUMN camera_brightness INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE settings_draft ADD COLUMN camera_contrast INTEGER NOT NULL DEFAULT 100")
+        }
     }
 
     private fun seedInitialDefaults(db: SQLiteDatabase) {
@@ -253,6 +275,16 @@ class AdminLocalStore(private val context: Context) :
             put("fadhilah_lead_minutes", 15)
             put("tarhim_enabled", 1)
             put("tarhim_lead_minutes", 18)
+            put("camera_display_enabled", 0)
+            put("camera_id_index", 0)
+            put("camera_display_mode", "FULL_SCREEN")
+            put("camera_zoom_percent", 100)
+            put("camera_offset_x", 0)
+            put("camera_offset_y", 0)
+            put("camera_rotation", 0)
+            put("camera_mirror", 0)
+            put("camera_brightness", 0)
+            put("camera_contrast", 100)
             put("display_theme", "AL_JABBAR")
             put("color_palette", "DEFAULT")
             put("base_version", 1L)
@@ -350,6 +382,16 @@ class AdminLocalStore(private val context: Context) :
                     fadhilahLeadMinutes = c.getInt(c.getColumnIndexOrThrow("fadhilah_lead_minutes")),
                     tarhimEnabled = c.getInt(c.getColumnIndexOrThrow("tarhim_enabled")) == 1,
                     tarhimLeadMinutes = c.getInt(c.getColumnIndexOrThrow("tarhim_lead_minutes")),
+                    cameraDisplayEnabled = c.getInt(c.getColumnIndexOrThrow("camera_display_enabled")) == 1,
+                    cameraIdIndex = c.getInt(c.getColumnIndexOrThrow("camera_id_index")),
+                    cameraDisplayMode = c.getString(c.getColumnIndexOrThrow("camera_display_mode")),
+                    cameraZoomPercent = c.getInt(c.getColumnIndexOrThrow("camera_zoom_percent")),
+                    cameraOffsetX = c.getInt(c.getColumnIndexOrThrow("camera_offset_x")),
+                    cameraOffsetY = c.getInt(c.getColumnIndexOrThrow("camera_offset_y")),
+                    cameraRotation = c.getInt(c.getColumnIndexOrThrow("camera_rotation")),
+                    cameraMirror = c.getInt(c.getColumnIndexOrThrow("camera_mirror")) == 1,
+                    cameraBrightness = c.getInt(c.getColumnIndexOrThrow("camera_brightness")),
+                    cameraContrast = c.getInt(c.getColumnIndexOrThrow("camera_contrast")),
                     displayTheme = c.getString(c.getColumnIndexOrThrow("display_theme")),
                     colorPalette = c.getString(c.getColumnIndexOrThrow("color_palette")),
                     version = c.getLong(c.getColumnIndexOrThrow("base_version")),
@@ -395,6 +437,16 @@ class AdminLocalStore(private val context: Context) :
             put("fadhilah_lead_minutes", settings.fadhilahLeadMinutes)
             put("tarhim_enabled", if (settings.tarhimEnabled) 1 else 0)
             put("tarhim_lead_minutes", settings.tarhimLeadMinutes)
+            put("camera_display_enabled", if (settings.cameraDisplayEnabled) 1 else 0)
+            put("camera_id_index", settings.cameraIdIndex)
+            put("camera_display_mode", settings.cameraDisplayMode)
+            put("camera_zoom_percent", settings.cameraZoomPercent)
+            put("camera_offset_x", settings.cameraOffsetX)
+            put("camera_offset_y", settings.cameraOffsetY)
+            put("camera_rotation", settings.cameraRotation)
+            put("camera_mirror", if (settings.cameraMirror) 1 else 0)
+            put("camera_brightness", settings.cameraBrightness)
+            put("camera_contrast", settings.cameraContrast)
             put("display_theme", settings.displayTheme)
             put("color_palette", settings.colorPalette)
             put("base_version", current.baseVersion)
@@ -736,6 +788,16 @@ class AdminLocalStore(private val context: Context) :
                 put("fadhilah_lead_minutes", s.fadhilahLeadMinutes)
                 put("tarhim_enabled", if (s.tarhimEnabled) 1 else 0)
                 put("tarhim_lead_minutes", s.tarhimLeadMinutes)
+                put("camera_display_enabled", if (s.cameraDisplayEnabled) 1 else 0)
+                put("camera_id_index", s.cameraIdIndex)
+                put("camera_display_mode", s.cameraDisplayMode)
+                put("camera_zoom_percent", s.cameraZoomPercent)
+                put("camera_offset_x", s.cameraOffsetX)
+                put("camera_offset_y", s.cameraOffsetY)
+                put("camera_rotation", s.cameraRotation)
+                put("camera_mirror", if (s.cameraMirror) 1 else 0)
+                put("camera_brightness", s.cameraBrightness)
+                put("camera_contrast", s.cameraContrast)
                 put("display_theme", s.displayTheme)
                 put("color_palette", s.colorPalette)
                 put("base_version", s.version)

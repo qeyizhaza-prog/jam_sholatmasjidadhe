@@ -85,6 +85,8 @@
       fadhilahLeadMinutes: 15,
       tarhimEnabled: true,
       tarhimLeadMinutes: 18,
+      cameraDisplayEnabled: false,
+      cameraDisplayMode: "FULL_SCREEN",
       displayTheme: "AL_JABBAR",
       colorPalette: "DEFAULT"
     },
@@ -1113,6 +1115,17 @@
     }
     elMediaVideo.pause();
     elMediaVideo.classList.remove("active");
+
+    const sCam = state.settings || DEFAULT_STATE.settings;
+    const camActive = !!sCam.cameraDisplayEnabled;
+    if (document.documentElement) document.documentElement.classList.toggle("camera-active", camActive);
+    if (document.body) document.body.classList.toggle("camera-active", camActive);
+    if (elApp) elApp.classList.toggle("camera-active", camActive);
+    if (camActive) {
+      if (elApp) elApp.classList.toggle("pure-fullscreen-slide", sCam.cameraDisplayMode === "FULL_SCREEN_PURE");
+      renderSlideIndicators(0, 0);
+      return;
+    }
 
     const list = state.playlistMedia || [];
     if (list.length === 0) {
