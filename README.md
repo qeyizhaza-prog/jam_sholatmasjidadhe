@@ -8,6 +8,8 @@ Sistem informasi jadwal sholat dan konten masjid **offline-first & local-first**
 ![Produk 1](.github/assets/images/pic5.jpeg)
 ![Produk 1](.github/assets/images/pic6.jpeg)
 ![Produk 1](.github/assets/images/pic2.jpeg)
+![Produk 1](.github/assets/images/pic3.jpeg)
+![Produk 1](.github/assets/images/pic4.jpeg)
 
 ## Struktur Proyek
 
