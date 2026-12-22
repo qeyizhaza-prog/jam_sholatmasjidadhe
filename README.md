@@ -4,7 +4,7 @@ Sistem informasi jadwal sholat dan konten masjid **offline-first & local-first**
 
 # Produk Kami
 
-![Produk 1](github/assets/images/pic1.jpeg)
+![Produk 1](.github/assets/images/pic1.jpeg)
 ![Produk 1](assets/images/pic5.jpeg)
 ![Produk 1](assets/images/pic6.jpeg)
 ![Produk 1](assets/images/pic2.jpeg)
