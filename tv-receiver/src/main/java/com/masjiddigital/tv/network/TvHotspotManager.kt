@@ -51,15 +51,25 @@ class TvHotspotManager(private val context: Context) {
                 override fun onStarted(res: WifiManager.LocalOnlyHotspotReservation) {
                     reservation = res
                     val (ssid, pass) = extractCredentials(res)
-                    val ip = detectHotspotIp()
-                    val st = TvHotspotState(
-                        isActive = true,
-                        ssid = ssid,
-                        password = pass,
-                        hostIp = ip
-                    )
-                    currentState = st
-                    onResult(st)
+                    val handler = Handler(Looper.getMainLooper())
+                    // LocalOnlyHotspot interface IP may take 300-800ms to be assigned by netd
+                    fun publishWithRetry(attempt: Int) {
+                        val ip = detectHotspotIp()
+                        if (ip != "127.0.0.1" || attempt >= 5) {
+                            val finalIp = if (ip != "127.0.0.1") ip else "192.168.43.1"
+                            val st = TvHotspotState(
+                                isActive = true,
+                                ssid = ssid,
+                                password = pass,
+                                hostIp = finalIp
+                            )
+                            currentState = st
+                            onResult(st)
+                        } else {
+                            handler.postDelayed({ publishWithRetry(attempt + 1) }, 250L)
+                        }
+                    }
+                    handler.postDelayed({ publishWithRetry(0) }, 300L)
                 }
 
                 override fun onStopped() {
@@ -118,6 +128,15 @@ class TvHotspotManager(private val context: Context) {
         return ssid to pass
     }
 
+    fun refreshHostIp(): String {
+        val ip = detectHotspotIp()
+        val finalIp = if (ip != "127.0.0.1") ip else currentState.hostIp
+        if (currentState.isActive && finalIp != currentState.hostIp) {
+            currentState = currentState.copy(hostIp = finalIp)
+        }
+        return finalIp
+    }
+
     private fun detectHotspotIp(): String {
         try {
             val ifaces = NetworkInterface.getNetworkInterfaces()
@@ -125,19 +144,19 @@ class TvHotspotManager(private val context: Context) {
                 val iface = ifaces.nextElement()
                 if (!iface.isUp || iface.isLoopback) continue
                 val name = iface.name.lowercase()
-                if (name.startsWith("ap") || name.startsWith("swlan") || name.startsWith("softap") || name == "wlan1") {
+                if (name.startsWith("ap") || name.startsWith("swlan") || name.startsWith("softap") || name == "wlan1" || name.startsWith("p2p")) {
                     val addrs = iface.inetAddresses
                     while (addrs.hasMoreElements()) {
                         val addr = addrs.nextElement()
-                        if (addr is Inet4Address && !addr.isLoopbackAddress) {
-                            return addr.hostAddress ?: "192.168.43.1"
+                        if (addr is Inet4Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress) {
+                            val ip = addr.hostAddress ?: continue
+                            if (!ip.startsWith("169.254.")) return ip
                         }
                     }
                 }
             }
         } catch (_: Exception) {
         }
-        val fallback = NetworkUtils.getLocalIpv4Address()
-        return if (fallback != "127.0.0.1") fallback else "192.168.43.1"
+        return NetworkUtils.getLocalIpv4Address()
     }
 }

@@ -9,6 +9,7 @@ import android.net.wifi.WifiNetworkSpecifier
 import android.os.Build
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import java.net.Inet4Address
 import kotlin.coroutines.resume
 
 /**
@@ -19,7 +20,7 @@ class WifiAutoConnectHelper(context: Context) {
     private val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     private var activeCallback: ConnectivityManager.NetworkCallback? = null
 
-    suspend fun connectToTvHotspot(ssid: String, password: String): Result<Unit> {
+    suspend fun connectToTvHotspot(ssid: String, password: String): Result<String?> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return Result.failure(
                 IllegalStateException(
@@ -46,7 +47,15 @@ class WifiAutoConnectHelper(context: Context) {
                 val callback = object : ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: Network) {
                         cm.bindProcessToNetwork(network)
-                        if (cont.isActive) cont.resume(Result.success(Unit))
+                        val gatewayIp = try {
+                            cm.getLinkProperties(network)?.routes
+                                ?.mapNotNull { it.gateway }
+                                ?.firstOrNull { it is Inet4Address && !it.isAnyLocalAddress && !it.isLoopbackAddress }
+                                ?.hostAddress
+                        } catch (_: Exception) {
+                            null
+                        }
+                        if (cont.isActive) cont.resume(Result.success(gatewayIp))
                     }
 
                     override fun onUnavailable() {

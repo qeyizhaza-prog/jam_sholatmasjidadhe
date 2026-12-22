@@ -55,12 +55,15 @@ class BluetoothSyncClient(private val context: Context) {
                 val adapter = mgr.adapter ?: error("Adapter Bluetooth tidak ditemukan.")
                 if (!adapter.isEnabled) error("Bluetooth HP sedang nonaktif. Aktifkan Bluetooth terlebih dahulu.")
 
+                try { adapter.cancelDiscovery() } catch (_: Exception) {}
                 val device = adapter.getRemoteDevice(btAddress)
-                val socket = device.createRfcommSocketToServiceRecord(
-                    UUID.fromString(ProtocolConstants.BLUETOOTH_SPP_UUID)
-                )
+                val uuid = UUID.fromString(ProtocolConstants.BLUETOOTH_SPP_UUID)
+                val socket = try {
+                    device.createInsecureRfcommSocketToServiceRecord(uuid).also { it.connect() }
+                } catch (_: Exception) {
+                    device.createRfcommSocketToServiceRecord(uuid).also { it.connect() }
+                }
                 socket.use { s ->
-                    s.connect()
                     val writer = BufferedWriter(OutputStreamWriter(s.outputStream, Charsets.UTF_8))
                     val reader = BufferedReader(InputStreamReader(s.inputStream, Charsets.UTF_8))
                     writer.write(json.encodeToString(request))

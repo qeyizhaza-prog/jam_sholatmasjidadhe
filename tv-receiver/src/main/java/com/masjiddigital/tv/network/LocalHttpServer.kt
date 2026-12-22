@@ -7,6 +7,7 @@ import com.masjiddigital.tv.sync.SyncStagingManager
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.*
+import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLDecoder
@@ -41,12 +42,17 @@ class LocalHttpServer(
         executor = Executors.newCachedThreadPool()
         executor?.execute {
             try {
-                serverSocket = ServerSocket(port)
+                val ss = ServerSocket().apply {
+                    reuseAddress = true
+                    bind(InetSocketAddress("0.0.0.0", port))
+                }
+                serverSocket = ss
                 while (running) {
-                    val client = serverSocket?.accept() ?: break
+                    val client = ss.accept()
                     executor?.execute { handleClient(client) }
                 }
             } catch (_: Exception) {
+                running = false
             }
         }
     }

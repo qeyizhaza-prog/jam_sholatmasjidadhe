@@ -2,6 +2,7 @@ package com.masjiddigital.admin.network
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.Network
 import android.net.NetworkCapabilities
 import com.masjiddigital.shared.*
 import kotlinx.coroutines.Dispatchers
@@ -113,6 +114,36 @@ class TvApiClient(private val context: Context) {
         }
     }
 
+    /**
+     * Opens an HTTP connection explicitly bound to the active Wi-Fi network when available.
+     * Crucial on Android 10-15: prevents Android from routing offline Wi-Fi / TV Hotspot requests
+     * over 4G/5G Mobile Data when the local Wi-Fi has no internet access!
+     */
+    @Suppress("DEPRECATION")
+    private fun openLocalConnection(urlStr: String): HttpURLConnection {
+        val url = URL(urlStr)
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        if (cm != null) {
+            try {
+                // First prefer bound process network (e.g. TV Hotspot via WifiNetworkSpecifier)
+                val bound = cm.boundNetworkForProcess
+                if (bound != null) {
+                    return bound.openConnection(url) as HttpURLConnection
+                }
+                // Next find any connected Wi-Fi network (even without internet validation!)
+                val wifiNet: Network? = cm.allNetworks.firstOrNull { net ->
+                    val caps = cm.getNetworkCapabilities(net)
+                    caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                }
+                if (wifiNet != null) {
+                    return wifiNet.openConnection(url) as HttpURLConnection
+                }
+            } catch (_: Exception) {
+            }
+        }
+        return url.openConnection() as HttpURLConnection
+    }
+
     suspend fun stageMediaFile(
         hostIp: String,
         port: Int,
@@ -123,7 +154,7 @@ class TvApiClient(private val context: Context) {
         onBytesSent: (Long, Long) -> Unit
     ): Result<MediaStageResponse> = withContext(Dispatchers.IO) {
         runCatching {
-            val conn = (URL("http://$hostIp:$port/api/v1/sync/stage-media").openConnection() as HttpURLConnection).apply {
+            val conn = openLocalConnection("http://${hostIp.trim()}:$port/api/v1/sync/stage-media").apply {
                 requestMethod = "POST"
                 connectTimeout = 10_000
                 readTimeout = 60_000
@@ -194,9 +225,9 @@ class TvApiClient(private val context: Context) {
         }
 
     private fun getRequest(urlStr: String, bearerToken: String?): Pair<Int, String> {
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+        val conn = openLocalConnection(urlStr).apply {
             requestMethod = "GET"
-            connectTimeout = 6_000
+            connectTimeout = 8_000
             readTimeout = 15_000
             if (bearerToken != null) setRequestProperty("Authorization", "Bearer $bearerToken")
         }
@@ -209,7 +240,7 @@ class TvApiClient(private val context: Context) {
 
     private fun postJson(urlStr: String, jsonBody: String, bearerToken: String?): Pair<Int, String> {
         val bytes = jsonBody.toByteArray(Charsets.UTF_8)
-        val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+        val conn = openLocalConnection(urlStr).apply {
             requestMethod = "POST"
             connectTimeout = 8_000
             readTimeout = 20_000

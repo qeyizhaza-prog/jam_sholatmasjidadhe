@@ -164,12 +164,11 @@ fun MasjidAdminApp(
         scope.launch {
             try {
                 val payload = json.decodeFromString<PairingQrPayload>(rawJson)
-                if (System.currentTimeMillis() > payload.expiresAt) {
-                    onToast("QR Pairing sudah kedaluwarsa. Muat ulang QR di TV.")
-                    return@launch
-                }
+                // Do NOT reject QR using phone clock (offline TV Box clock may differ before time sync).
+                // TV Box validates QR expiration against its own clock in handlePairRequest.
 
                 // Model 2: Auto-connect to TV Box Hotspot if QR contains TV Hotspot credentials
+                var targetHostIp = payload.hostIp
                 val method = if (payload.connectionModel == ConnectionMethod.TV_HOTSPOT && !payload.hotspotSsid.isNullOrBlank()) {
                     lastMessage = "Menyambungkan otomatis ke Hotspot TV (${payload.hotspotSsid})..."
                     val connRes = wifiAutoConnect.connectToTvHotspot(
@@ -182,22 +181,31 @@ fun MasjidAdminApp(
                         onToast(msg)
                         return@launch
                     }
+                    val discoveredGw = connRes.getOrNull()
                     delay(1200)
+                    // Prefer QR hostIp if reachable, else automatically fall back to TV Hotspot DHCP gateway IP!
+                    if (api.checkHealth(targetHostIp, payload.port).isFailure && !discoveredGw.isNullOrBlank() && discoveredGw != targetHostIp) {
+                        targetHostIp = discoveredGw
+                    }
                     ConnectionMethod.TV_HOTSPOT
                 } else {
                     api.detectActiveConnectionMethod()
                 }
 
                 val deviceName = "${Build.MANUFACTURER} ${Build.MODEL}"
-                lastMessage = "Menghubungi ${payload.tvName} (${payload.hostIp})..."
+                lastMessage = "Menghubungi ${payload.tvName} ($targetHostIp:${payload.port})..."
 
-                val health = api.checkHealth(payload.hostIp, payload.port).getOrNull()
+                var health = api.checkHealth(targetHostIp, payload.port).getOrNull()
+                if (health == null && method == ConnectionMethod.TV_HOTSPOT) {
+                    delay(1000)
+                    health = api.checkHealth(targetHostIp, payload.port).getOrNull()
+                }
                 if (health != null) {
                     tvFreeStorageMb = health.storageFreeBytes / (1024 * 1024)
                 }
 
                 val reqResp = api.requestPairing(
-                    payload.hostIp,
+                    targetHostIp,
                     payload.port,
                     PairRequestBody(
                         pairingToken = payload.pairingToken,
@@ -207,7 +215,7 @@ fun MasjidAdminApp(
                         connectionMethod = method
                     )
                 ).getOrElse { err ->
-                    lastMessage = err.message
+                    lastMessage = "Gagal menghubungi $targetHostIp:${payload.port} — ${err.message}"
                     onToast(err.message ?: "Gagal menghubungi TV Box.")
                     return@launch
                 }
@@ -224,7 +232,7 @@ fun MasjidAdminApp(
                 // Poll up to 60 seconds for mandatory TV approval
                 repeat(40) {
                     delay(1500)
-                    val status = api.pollPairStatus(payload.hostIp, payload.port, reqResp.sessionId).getOrNull()
+                    val status = api.pollPairStatus(targetHostIp, payload.port, reqResp.sessionId).getOrNull()
                     if (status != null) {
                         when (status.status) {
                             "APPROVED" -> {
@@ -232,7 +240,7 @@ fun MasjidAdminApp(
                                 val newSession = ConnectedTvSession(
                                     deviceId = payload.deviceId,
                                     tvName = payload.tvName,
-                                    hostIp = payload.hostIp,
+                                    hostIp = targetHostIp,
                                     port = payload.port,
                                     sessionToken = status.sessionToken.orEmpty(),
                                     tokenExpiresAt = status.expiresAt ?: (System.currentTimeMillis() + ProtocolConstants.SESSION_TOKEN_TTL_MS),

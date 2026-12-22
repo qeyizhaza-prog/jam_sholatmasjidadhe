@@ -109,6 +109,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val btPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
+        if (results.values.any { it }) {
+            bluetoothServer.startIfAvailable()
+        }
+    }
+
     private val cameraPermissionLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             applyCameraDisplayState()
@@ -250,7 +256,13 @@ class MainActivity : AppCompatActivity() {
         applyCameraDisplayState()
 
         httpServer.start()
-        bluetoothServer.startIfAvailable()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) {
+            btPermissionLauncher.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
+        } else {
+            bluetoothServer.startIfAvailable()
+        }
         nsdHelper.registerService(pairingManager.tvName, ProtocolConstants.DEFAULT_HTTP_PORT)
     }
 
@@ -290,9 +302,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        activeAdminPanel?.let { panel ->
-            if (panel.handleKeyEvent(event.keyCode, event)) {
-                return true
+        if (approvalOverlay == null) {
+            activeAdminPanel?.let { panel ->
+                if (panel.handleKeyEvent(event.keyCode, event)) {
+                    return true
+                }
             }
         }
         if (event.action == KeyEvent.ACTION_DOWN) {
@@ -563,7 +577,11 @@ class MainActivity : AppCompatActivity() {
             onStopTvHotspot = { tvHotspotManager.stopTvHotspot() },
             onBuildPairingPayload = { model, ssid, pass ->
                 val hs = tvHotspotManager.currentState
-                val hostIp = if (model == ConnectionMethod.TV_HOTSPOT && hs.isActive) hs.hostIp else NetworkUtils.getLocalIpv4Address()
+                val hostIp = if (model == ConnectionMethod.TV_HOTSPOT && hs.isActive) {
+                    tvHotspotManager.refreshHostIp()
+                } else {
+                    NetworkUtils.getLocalIpv4Address()
+                }
                 pairingManager.generateQrPayload(
                     hostIp = hostIp,
                     port = ProtocolConstants.DEFAULT_HTTP_PORT,
@@ -592,7 +610,13 @@ class MainActivity : AppCompatActivity() {
             },
             onMakeBluetoothDiscoverable = {
                 lastAdminUnlockedMs = System.currentTimeMillis()
-                bluetoothServer.startIfAvailable()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    btPermissionLauncher.launch(arrayOf(Manifest.permission.BLUETOOTH_CONNECT))
+                } else {
+                    bluetoothServer.startIfAvailable()
+                }
                 val intent = Intent(BluetoothAdapter.ACTION_REQUEST_DISCOVERABLE).apply {
                     putExtra(BluetoothAdapter.EXTRA_DISCOVERABLE_DURATION, 300)
                 }
@@ -833,6 +857,9 @@ class MainActivity : AppCompatActivity() {
 
         val btnApprove = Button(this).apply {
             text = "  Setujui Koneksi  "
+            isClickable = true
+            isFocusable = true
+            isFocusableInTouchMode = false
             setBackgroundColor(Color.rgb(21, 122, 60))
             setTextColor(Color.WHITE)
             setOnClickListener {
@@ -849,6 +876,9 @@ class MainActivity : AppCompatActivity() {
 
         val btnReject = Button(this).apply {
             text = "  Tolak  "
+            isClickable = true
+            isFocusable = true
+            isFocusableInTouchMode = false
             setBackgroundColor(Color.rgb(200, 30, 43))
             setTextColor(Color.WHITE)
             setOnClickListener {
@@ -875,7 +905,8 @@ class MainActivity : AppCompatActivity() {
 
         approvalOverlay = backdrop
         rootLayout.addView(backdrop, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-        btnApprove.requestFocus()
+        backdrop.bringToFront()
+        backdrop.post { btnApprove.requestFocus() }
     }
 
     private fun initBeepAudio() {

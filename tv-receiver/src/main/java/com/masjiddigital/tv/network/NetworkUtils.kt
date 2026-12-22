@@ -11,23 +11,30 @@ object NetworkUtils {
     fun getLocalIpv4Address(): String {
         return try {
             val interfaces = NetworkInterface.getNetworkInterfaces()
-            val candidates = mutableListOf<String>()
+            val preferred = mutableListOf<String>()
+            val fallback = mutableListOf<String>()
             while (interfaces.hasMoreElements()) {
                 val iface = interfaces.nextElement()
                 if (!iface.isUp || iface.isLoopback) continue
+                val name = iface.name.lowercase()
                 val addrs = iface.inetAddresses
                 while (addrs.hasMoreElements()) {
                     val addr = addrs.nextElement()
-                    if (addr is Inet4Address && !addr.isLoopbackAddress) {
+                    if (addr is Inet4Address && !addr.isLoopbackAddress && !addr.isLinkLocalAddress) {
                         val ip = addr.hostAddress ?: continue
-                        if (iface.name.startsWith("wlan") || iface.name.startsWith("eth")) {
-                            return ip
+                        if (ip.startsWith("169.254.")) continue
+                        if (name.startsWith("wlan") || name.startsWith("eth") || name.startsWith("ap") || name.startsWith("swlan")) {
+                            preferred.add(ip)
+                        } else {
+                            fallback.add(ip)
                         }
-                        candidates.add(ip)
                     }
                 }
             }
-            candidates.firstOrNull() ?: "127.0.0.1"
+            preferred.firstOrNull { it.startsWith("192.168.") || it.startsWith("10.") || it.startsWith("172.") }
+                ?: preferred.firstOrNull()
+                ?: fallback.firstOrNull()
+                ?: "127.0.0.1"
         } catch (_: Exception) {
             "127.0.0.1"
         }

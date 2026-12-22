@@ -95,10 +95,12 @@ class BluetoothSyncServer(
         return try {
             val mgr = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
             val adapter: BluetoothAdapter = mgr.adapter ?: return false
-            serverSocket = adapter.listenUsingRfcommWithServiceRecord(
-                "JamSholatMasjidDigital",
-                UUID.fromString(ProtocolConstants.BLUETOOTH_SPP_UUID)
-            )
+            val uuid = UUID.fromString(ProtocolConstants.BLUETOOTH_SPP_UUID)
+            serverSocket = try {
+                adapter.listenUsingInsecureRfcommWithServiceRecord("JamSholatMasjidDigital", uuid)
+            } catch (_: Exception) {
+                adapter.listenUsingRfcommWithServiceRecord("JamSholatMasjidDigital", uuid)
+            }
             running = true
             executor = Executors.newCachedThreadPool()
             executor?.execute { acceptLoop() }
