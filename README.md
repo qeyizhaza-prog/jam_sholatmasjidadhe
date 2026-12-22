@@ -2,6 +2,13 @@
 
 Sistem informasi jadwal sholat dan konten masjid **offline-first & local-first** berbasis **Android TV Box** dan **Android Mobile Admin** sesuai PRD v1.4.
 
+# Produk Kami
+
+![Produk 1](assets/images/pic1.jpeg)
+![Produk 1](assets/images/pic5.jpeg)
+![Produk 1](assets/images/pic6.jpeg)
+![Produk 1](assets/images/pic2.jpeg)
+
 ## Struktur Proyek
 
 - `:shared` — Model protokol sinkronisasi, validasi jadwal & CSV, validasi media (MIME, ekstensi, ukuran, SHA-256, anti path traversal), utilitas LAN, dan konversi tanggal Hijriah offline.
